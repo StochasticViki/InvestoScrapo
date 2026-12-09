@@ -15,4 +15,4 @@ delay_range = (2, 5)
 
 max_attempts = 3
 
-keep_cols = [['Open', 'High', 'Low', 'Close', 'Volume']]
+keep_cols = ['Open', 'High', 'Low', 'Close', 'Volume']

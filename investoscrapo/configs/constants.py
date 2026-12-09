@@ -21,6 +21,9 @@ max_attempts = 3
 keep_cols = [
     "rowDate",
     "last_closeRaw",
+    "last_openRaw",
+    "last_maxRaw",
+    "last_minRaw",
     "volumeRaw",
     "symbol",
     "instrument_id",

@@ -8,25 +8,44 @@ from investoscrapo.configs.constants import *
 
 import pandas as pd
 
-def clean_dataframe(raw_df: pd.DataFrame) -> pd.DataFrame:
-    # Step 1: Split the wide dataframe into chunks of 3 columns (rowDate, last_closeRaw, symbol)
+def build_full_panel_with_ids(raw):
+    """
+    Build a time-aligned panel with MultiIndex columns:
+      level 0: data field
+      level 1: symbol (ticker)
+    Includes static fields (symbol, instrument_id) repeated over time.
+    """
+    price_map = {
+    "Close Price": "Close",
+    "Open Price": "Open",
+    "High Price": "High",
+    "Low Price": "Low",
+    "No.of Shares": "Volume",
+    }
+
     dfs = []
-    n_cols_per_stock = len(keep_cols)
 
-    for i in range(0, raw_df.shape[1], n_cols_per_stock):
-        stock_df = raw_df.iloc[:, i:i + n_cols_per_stock].copy()
-        stock_df.columns = ["rowDate", "last_closeRaw", "symbol"]
+    for df in raw:
+        instrument = df["ScripCode"].iloc[0]
 
-        # Get the stock ticker (assumes same symbol in all rows)
-        ticker = stock_df["symbol"].iloc[1]
+        temp = (
+            df[["Date"] + list(price_map.keys())]
+            .rename(columns=price_map)
+            .set_index("Date")
+        )
 
-        # Rename 'last_closeRaw' to the ticker name
-        stock_df = stock_df[["rowDate", "last_closeRaw"]]
-        stock_df.rename(columns={"last_closeRaw": ticker}, inplace=True)
+        # build MultiIndex columns (Price, instrument_id)
+        temp.columns = pd.MultiIndex.from_product(
+            [temp.columns, [instrument]],
+            names=["Price", "Ticker"]
+        )
 
-        dfs.append(stock_df)
- 
-    df_merged = reduce(lambda left, right: pd.merge(left, right, on="rowDate"), dfs)
+        dfs.append(temp)
 
-    return df_merged
+    # 6. Concatenate all tickers horizontally
+    final_df = pd.concat(dfs, axis=1).sort_index(axis=1)
+    final_df = final_df.rename_axis("Date")
+
+    
+    return final_df
     

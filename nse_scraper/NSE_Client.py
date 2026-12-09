@@ -453,12 +453,12 @@ class nse_scraper():
         
         
 
-start_date = "2025-05-23"
-end_date = "2025-06-23"
+# start_date = "2025-05-23"
+# end_date = "2025-06-23"
 
-instance = nse_scraper()
-# sample = {'description': 'RELIANCE INDUSTRIES LTD', 'isin': 'INE002A01018', 'id': '500325'}
-dict = instance.fetch_search_results("Reliance")
-print(dict)
+# instance = nse_scraper()
+# # sample = {'description': 'RELIANCE INDUSTRIES LTD', 'isin': 'INE002A01018', 'id': '500325'}
+# dict = instance.fetch_search_results("Reliance")
+# print(dict)
 # df = instance.request_data(sample, start_date, end_date)
 # df.to_excel("prices.xlsx")

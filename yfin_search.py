@@ -1,4 +1,5 @@
 from yahooquery import search as yq_search
+import yfinance as yf
 
 def yahoo_finance_search(query):
     """
@@ -40,14 +41,27 @@ def yahoo_finance_search(query):
         print(f"Error searching Yahoo Finance: {e}")
         return []
 
-
-results = yahoo_finance_search("Apple")
-
-print(f"Found {len(results)} results:\n")
-
-for r in results:
-    print(f"Description: {r['description']}")
-    print(f"Symbol: {r['symbol']}")
-    print(f"Exchange: {r['exchange']}")
-    print(f"Type: {r['type']}")
-    print("-" * 50)
+def yf_download(tickers, start_date, end_date):
+    attempts = 0
+    max_tries = 3
+    success = False
+    ticker_list = [ticker["symbol"] for ticker in tickers]
+    while attempts < max_tries and not success:
+        try:
+            data = yf.download(ticker_list, start=start_date, end=end_date, interval="1d")
+            if data.empty:
+                attempts = attempts + 1
+                continue
+            success = True 
+        except Exception as e:
+            print(f"Error downloading")
+            attempts += 1    
+    
+    # symbol_map = {
+    #             d["symbol"]: d["description"]
+    #             for d in tickers   # your list of dicts
+    #         }
+    # data.columns = data.columns.map(
+    #             lambda col: (col[0], symbol_map.get(col[1], col[1]))
+    #                 )
+    return data    
