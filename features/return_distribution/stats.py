@@ -9,6 +9,7 @@ class Stats:
         '''
         X: Log Returns of an Asset
         '''
+        X = np.asarray(X, dtype=float)
         self.X = X
 
         # Basic statistics

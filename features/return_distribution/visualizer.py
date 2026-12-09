@@ -6,7 +6,7 @@ def generate_distribution_plot(returns, selected_dists):
     import plotly.graph_objects as go
 
     # Work entirely in percentage space so histogram and PDFs share the same scale
-    returns_pct = returns * 100
+    returns_pct = np.asarray(returns, dtype=float) * 100
     stats_obj = Stats(returns_pct)
 
     fig = go.Figure()
@@ -21,8 +21,8 @@ def generate_distribution_plot(returns, selected_dists):
     ))
 
     # Sorted x-axis for smooth curves
-    sort_idx = np.argsort(returns_pct.values)
-    X_sorted_pct = returns_pct.values[sort_idx]
+    sort_idx = np.argsort(returns_pct)
+    X_sorted_pct = returns_pct[sort_idx]
 
     dist_map = {
         "Normal Distribution":    (stats_obj.Normal,           'red',       "Normal"),
@@ -38,7 +38,7 @@ def generate_distribution_plot(returns, selected_dists):
     for distribution_type in (selected_dists or []):
         if distribution_type in dist_map:
             pdf_values, color, label = dist_map[distribution_type]
-            pdf_sorted = pdf_values[sort_idx]
+            pdf_sorted = np.asarray(pdf_values)[sort_idx]
 
             fig.add_trace(go.Scatter(
                 x=X_sorted_pct,
