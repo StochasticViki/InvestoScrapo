@@ -129,4 +129,6 @@ litellm_config.yaml
 debug_*
 *_old.py
 *.xlsx
+sample1.py
+sample2.py
 

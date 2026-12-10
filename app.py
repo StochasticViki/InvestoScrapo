@@ -284,7 +284,8 @@ modes_map = {
 
 feature_map = {
     "Return Distribution": "ret",
-    "Hidden Markov Model": "hmm"
+    "NIFTY 500 Screener": "nifty500",
+    "Hidden Markov Model": "hmm",
 }
 
 SOURCE_MAP = {
@@ -425,8 +426,8 @@ with col2:
                         r['source'] = source
                     st.session_state.search_results = results
 
-        is_ret_active = st.session_state.feature_loaded and st.session_state.active_feature == "ret"
-        if not is_ret_active:
+        is_canvas_active = st.session_state.feature_loaded and st.session_state.active_feature in ("ret", "nifty500")
+        if not is_canvas_active:
             st.markdown("### Results")
 
             results_container = st.container(height=350)
@@ -457,6 +458,9 @@ with col2:
 
 if st.session_state.feature_loaded and st.session_state.active_feature == "ret":
     display_return_distribution_canvas()
+elif st.session_state.feature_loaded and st.session_state.active_feature == "nifty500":
+    from features.nifty500_screener.ui import display_nifty500_screener_canvas
+    display_nifty500_screener_canvas()
 elif st.session_state.feature_loaded and st.session_state.active_feature == "hmm":
     if st.button("✕ Close Feature", key="close_feature_hmm"):
         st.session_state.feature_loaded = False
@@ -466,7 +470,7 @@ elif st.session_state.feature_loaded and st.session_state.active_feature == "hmm
 
 # ── Selected Securities ───────────────────────────────────────────────────────
 
-if not (st.session_state.feature_loaded and st.session_state.active_feature == "ret"):
+if not (st.session_state.feature_loaded and st.session_state.active_feature in ("ret", "nifty500")):
     st.markdown("---")
     st.markdown("### 📋 Selected Securities")
 
