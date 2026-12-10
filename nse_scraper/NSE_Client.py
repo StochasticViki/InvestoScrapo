@@ -108,7 +108,8 @@ class nse_scraper():
         suggestions = []
         try:
             add_delay()  # Add delay between requests to mimic human behavior
-            self.session.cookies.update(self.cookies)
+            if self.cookies:
+                self.session.cookies.update(self.cookies)
             
             response = self.session.get(SEARCH_URL, params=params, timeout=30)
             
@@ -147,7 +148,7 @@ class nse_scraper():
                 )
         except Exception as e:
             print(f"Error with search URL {SEARCH_URL}: {e}")
-            return None
+        return []
 
     # def request_data(self, scrip_dict, start_date, end_date):
     #     """

@@ -1,3 +1,4 @@
+import pandas as pd
 from yahooquery import search as yq_search
 import yfinance as yf
 
@@ -17,7 +18,7 @@ def yahoo_finance_search(query):
         raw_results = yq_search(query)
         
         # Check if quotes exist in results
-        if 'quotes' not in raw_results or not raw_results['quotes']:
+        if not isinstance(raw_results, dict) or not raw_results.get('quotes'):
             return []
         
         # Convert Yahoo format to standardized format
@@ -42,26 +43,22 @@ def yahoo_finance_search(query):
         return []
 
 def yf_download(tickers, start_date, end_date):
+    if not tickers:
+        return pd.DataFrame()
+
     attempts = 0
     max_tries = 3
-    success = False
+    data = pd.DataFrame()
     ticker_list = [ticker["symbol"] for ticker in tickers]
-    while attempts < max_tries and not success:
+    while attempts < max_tries:
         try:
-            data = yf.download(ticker_list, start=start_date, end=end_date, interval="1d")
-            if data.empty:
-                attempts = attempts + 1
-                continue
-            success = True 
+            downloaded = yf.download(ticker_list, start=start_date, end=end_date, interval="1d")
+            if downloaded is not None and not downloaded.empty:
+                data = downloaded.sort_index()
+                break
+            attempts += 1
         except Exception as e:
-            print(f"Error downloading")
-            attempts += 1    
-    
-    # symbol_map = {
-    #             d["symbol"]: d["description"]
-    #             for d in tickers   # your list of dicts
-    #         }
-    # data.columns = data.columns.map(
-    #             lambda col: (col[0], symbol_map.get(col[1], col[1]))
-    #                 )
-    return data    
+            print(f"Error downloading: {e}")
+            attempts += 1
+
+    return data

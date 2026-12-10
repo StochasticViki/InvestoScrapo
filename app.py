@@ -17,44 +17,74 @@ nse = nse_scraper()
 
 # ── Helper functions ──────────────────────────────────────────────────────────
 
-def fetch_recent_data(security):
-    start = st.session_state.from_date.strftime("%Y-%m-%d")
-    end = st.session_state.to_date.strftime("%Y-%m-%d")
-    source = security.get('source')
-
+@st.cache_data(ttl=900, show_spinner=False)
+def _fetch_price_history_cached(source: str, security_id: str, symbol: str, description: str, start: str, end: str):
+    security = {
+        "id": security_id,
+        "symbol": symbol,
+        "description": description,
+        "source": source,
+    }
     if source == "BSE":
         raw = bse.threaded_request([security], start, end)
         if not raw:
-            return None
-        return bse.transform(raw)
+            raise ValueError("Empty BSE response")
+        df = bse.transform(raw)
     elif source == "Yahoo Finance":
-        return yf_download([security], start, end)
+        df = yf_download([security], start, end)
     elif source == "Investing.com":
-        return investing.Download_Historical([security], start, end)
-    elif source == "NSE":
-        # TODO: implement NSE download method
-        return None
+        df = investing.Download_Historical([security], start, end)
     else:
+        return None
+
+    if df is None or df.empty:
+        raise ValueError(f"No historical data returned for {symbol}")
+    return df
+
+
+def fetch_recent_data(security):
+    start = st.session_state.from_date.strftime("%Y-%m-%d")
+    end = st.session_state.to_date.strftime("%Y-%m-%d")
+    source = security.get("source")
+    if source == "NSE" or source not in SOURCE_MAP:
+        return None
+    try:
+        return _fetch_price_history_cached(
+            source,
+            str(security.get("id", "")),
+            str(security.get("symbol", "")),
+            str(security.get("description", "")),
+            start,
+            end,
+        )
+    except Exception as exc:
+        logger.warning("Failed to fetch %s data for %s: %s", source, security.get("symbol"), exc)
         return None
 
 
 def calculate_returns(price_data):
-    if price_data is None or price_data.empty:
+    if price_data is None or price_data.empty or "Close" not in price_data.columns:
         return None
     if isinstance(price_data.columns, pd.MultiIndex):
         close = price_data["Close"].iloc[:, 0]
     else:
         close = price_data["Close"]
+    close = pd.to_numeric(close, errors="coerce").dropna().sort_index()
+    close = close[close > 0]
+    if len(close) < 2:
+        return None
     return np.log(close / close.shift(1)).dropna()
 
 
 def search_bse(query):
     standardized_results = []
-    bse_results = bse.fetch_search_results(query)
+    bse_results = bse.fetch_search_results(query) or []
 
     for item in bse_results:
-        if item["description"] == "No Match Found":
+        if not item or item.get("description") == "No Match Found":
             break
+        if not item.get("id"):
+            continue
         result = {
             'id': item.get('id', 'N/A'),
             'description': item.get('description', 'N/A'),
@@ -152,10 +182,16 @@ def display_return_distribution_canvas():
             if returns is None or returns.empty:
                 failed.append(security['symbol'])
                 continue
+            try:
+                stats = calculate_statistics(returns)
+            except ValueError as exc:
+                logger.warning("Statistics calculation skipped for %s: %s", security.get('symbol'), exc)
+                failed.append(security['symbol'])
+                continue
             securities_data[security['symbol']] = {
                 'security': security,
                 'returns': returns,
-                'stats': calculate_statistics(returns)
+                'stats': stats
             }
 
     if failed:
@@ -259,7 +295,7 @@ SOURCE_MAP = {
 }
 
 if "previous_source" not in st.session_state:
-    st.session_state.previous_source = "NSE"
+    st.session_state.previous_source = "Yahoo Finance"
 
 if "watchlist" not in st.session_state:
     st.session_state.watchlist = []
@@ -345,7 +381,7 @@ with col2:
             source = st.pills(
                 "Source",
                 options=list(SOURCE_MAP.keys()),
-                default="NSE",
+                default="Yahoo Finance",
                 selection_mode="single",
                 label_visibility="collapsed",
             )
@@ -372,31 +408,36 @@ with col2:
             st.session_state.previous_source = source
 
         if search_clicked and query:
-            with st.spinner("Searching..."):
-                if source == "Yahoo Finance":
-                    results = yahoo_finance_search(query)
-                elif source == "Investing.com":
-                    results = investing.Search(query)
-                elif source == "BSE":
-                    results = search_bse(query)
-                elif source == "NSE":
-                    results = nse.fetch_search_results(query)
-                else:
-                    results = []
-                for r in results:
-                    r['source'] = source
-                st.session_state.search_results = results
+            if source == "NSE":
+                st.info("NSE search and historical download are temporarily unavailable and planned for a future update.")
+                st.session_state.search_results = []
+            else:
+                with st.spinner("Searching..."):
+                    if source == "Yahoo Finance":
+                        results = yahoo_finance_search(query)
+                    elif source == "Investing.com":
+                        results = investing.Search(query) or []
+                    elif source == "BSE":
+                        results = search_bse(query)
+                    else:
+                        results = []
+                    for r in results:
+                        r['source'] = source
+                    st.session_state.search_results = results
 
-        if not (st.session_state.feature_loaded and st.session_state.active_feature == "ret"):
+        is_ret_active = st.session_state.feature_loaded and st.session_state.active_feature == "ret"
+        if not is_ret_active:
             st.markdown("### Results")
 
             results_container = st.container(height=350)
 
             with results_container:
-                if not st.session_state.search_results:
+                if source == "NSE":
+                    st.info("NSE integration is currently unavailable. Please select Yahoo Finance, BSE, or Investing.com.")
+                elif not st.session_state.search_results:
                     st.info("Search for a security to see results here.")
                 else:
-                    for result in st.session_state.search_results:
+                    for idx, result in enumerate(st.session_state.search_results):
                         col_info, col_button = st.columns([4, 1])
                         with col_info:
                             st.markdown(f"""
@@ -406,7 +447,7 @@ with col2:
                         with col_button:
                             is_added = any(item["id"] == result["id"] for item in st.session_state.selected_list)
                             if not is_added:
-                                if st.button("Add", key=f"add_{result['id']}"):
+                                if st.button("Add", key=f"add_{idx}_{result['id']}"):
                                     st.session_state.selected_list.append(result)
                                     st.rerun()
                             else:
@@ -416,6 +457,12 @@ with col2:
 
 if st.session_state.feature_loaded and st.session_state.active_feature == "ret":
     display_return_distribution_canvas()
+elif st.session_state.feature_loaded and st.session_state.active_feature == "hmm":
+    if st.button("✕ Close Feature", key="close_feature_hmm"):
+        st.session_state.feature_loaded = False
+        st.session_state.active_feature = None
+        st.rerun()
+    st.info("Hidden Markov Model analysis is coming soon.")
 
 # ── Selected Securities ───────────────────────────────────────────────────────
 
@@ -436,7 +483,7 @@ if not (st.session_state.feature_loaded and st.session_state.active_feature == "
                 """)
 
             with col_remove:
-                if st.button("Remove", key=f"remove_{item['id']}"):
+                if st.button("Remove", key=f"remove_{idx}_{item['id']}"):
                     st.session_state.selected_list.pop(idx)
                     st.rerun()
 

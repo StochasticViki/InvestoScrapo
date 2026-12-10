@@ -155,7 +155,7 @@ class bse_scraper():
                         full_name = extract_name(anchor)
                         
                         span = anchor.find("span")
-                        short_name = None
+                        short_name = ""
                         if span:
                             # Get the full span text first
                             span_text = span.get_text(separator=" ", strip=True)
@@ -173,11 +173,14 @@ class bse_scraper():
                         else:
                             isin = scrip_code = None
 
+                        if not scrip_code:
+                            continue
+
                         co_dict = {
                             "description": full_name,
                             "isin": isin,
                             "id": scrip_code,
-                            "short_name": short_name if short_name.strip() else full_name.split()[0]
+                            "short_name": short_name if short_name.strip() else (full_name.split()[0] if full_name else "")
                         }
                         suggestions.append(co_dict)
                     return suggestions
@@ -196,7 +199,7 @@ class bse_scraper():
                 )
         except Exception as e:
             print(f"Error with search URL {SEARCH_URL}: {e}")
-            return None
+        return []
         
     def request_data(self, scrip_dict, start_date, end_date):
         """

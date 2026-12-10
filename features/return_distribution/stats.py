@@ -10,33 +10,40 @@ class Stats:
         X: Log Returns of an Asset
         '''
         X = np.asarray(X, dtype=float)
+        X = X[np.isfinite(X)]
+        if len(X) < 3:
+            raise ValueError("At least 3 finite return observations are required.")
         self.X = X
 
         # Basic statistics
         self.mu = np.mean(X)                             # Population Mean
         self.sigma = np.std(X)                           # Population Standard Deviation
+        if self.sigma <= 0:
+            raise ValueError("Return series has zero variance.")
         self.x0 = np.median(X)                           # Median
 
         # scale measures
-        self.gamma = np.median(np.abs(X - self.x0))      # Cauchy scale (MAD)
         self.b = np.mean(np.abs(X - self.x0))            # Laplace scale
+        mad = np.median(np.abs(X - self.x0))             # Cauchy scale (MAD)
+        self.gamma = mad if mad > 0 else max(self.b, 1e-12)
         self.kurt = stat.kurtosis(X, fisher=False)       # population kurtosis
         self.skew = stat.skew(X)                         # population skew
 
         # ---------- GED parameter estimation ----------
 
-        def GE_Kurt(beta):
-            return (spgamma(5/beta) * spgamma(1/beta) /
-                    spgamma(3/beta)**2) - self.kurt
+        def _ged_kurt(beta):
+            return spgamma(5 / beta) * spgamma(1 / beta) / (spgamma(3 / beta) ** 2)
 
-        self.beta = brentq(GE_Kurt, 0.5, 10)
+        min_beta, max_beta = 0.2, 20.0
+        if self.kurt >= _ged_kurt(min_beta):
+            self.beta = min_beta
+        elif self.kurt <= _ged_kurt(max_beta):
+            self.beta = max_beta
+        else:
+            self.beta = brentq(lambda beta: _ged_kurt(beta) - self.kurt, min_beta, max_beta)
 
-        def GE_Var(alpha):
-            return (alpha**2 *
-                    spgamma(3/self.beta) /
-                    spgamma(1/self.beta)) - self.sigma**2
-
-        self.alpha = brentq(GE_Var, 1e-8, 10)
+        # Exact closed-form GED scale parameter matching population variance
+        self.alpha = self.sigma * np.sqrt(spgamma(1 / self.beta) / spgamma(3 / self.beta))
 
         # ---------- PDFs ----------
         z = (X - self.mu) / self.sigma
@@ -88,9 +95,9 @@ def calculate_statistics(returns):
         'vol_annual': stats_obj.sigma * np.sqrt(252) * 100,
         'skew': stats_obj.skew,
         'kurt': stats_obj.kurt,
-        'min': returns.min() * 100,
-        'max': returns.max() * 100,
-        'p5': np.percentile(returns, 5) * 100,
-        'p95': np.percentile(returns, 95) * 100,
+        'min': float(np.min(stats_obj.X)) * 100,
+        'max': float(np.max(stats_obj.X)) * 100,
+        'p5': float(np.percentile(stats_obj.X, 5)) * 100,
+        'p95': float(np.percentile(stats_obj.X, 95)) * 100,
         'stats_object': stats_obj  # Keep the object for plotting
     }

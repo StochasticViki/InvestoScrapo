@@ -122,3 +122,11 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+# Local tooling, secrets, debug dumps, backups, and scratch spreadsheets
+.claude/
+litellm_config.yaml
+debug_*
+*_old.py
+*.xlsx
+

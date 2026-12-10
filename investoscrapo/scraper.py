@@ -78,21 +78,15 @@ class Investing():
                     try:
                         data = response.json()
                         if data.get("quotes"):
-                            return data["quotes"]  # Return first matching quote
-                        else:
-                            logger.error(
-                                "No quotes found. URL: %s | Status: %s | Response: %s",
-                                search_url, response.status_code, response.text
-                            )
-                            raise ValueError("No results found. Try a different search term.")
+                            return data["quotes"]  # Return matching quotes
+                        logger.warning(
+                            "No quotes found. URL: %s | Status: %s",
+                            search_url, response.status_code
+                        )
+                        return []
                     except ValueError as ve:
                         logger.exception("JSON decoding or structure error: %s", ve)
-                        print(f"[DEBUG] URL: {response.url}")
-                        print(f"[DEBUG] Status Code: {response.status_code}")
-                        print(f"[DEBUG] Response Headers: {response.headers}")
-                        print(f"[DEBUG] Response Text (first 200 chars): {response.text[:200]}")
-                    
-                        raise
+                        continue
                 
                 elif response.status_code == 403:
                     logger.warning("Access forbidden. Updating cookies and retrying...")
@@ -108,7 +102,7 @@ class Investing():
                 print(f"Error with search URL {search_url}: {e}")
                 continue
 
-        return None
+        return []
 
     def request_data(self, scrip_dict, start_date, end_date):
         
@@ -201,8 +195,10 @@ class Investing():
             for future in as_completed(future_to_url):
                 data = future_to_url[future]
                 try:
-                    df = future.result()[keep_cols]
-                    result.append(df)
+                    raw_df = future.result()
+                    if raw_df is not None and not raw_df.empty:
+                        available_cols = [c for c in keep_cols if c in raw_df.columns]
+                        result.append(raw_df[available_cols])
                 except Exception as exc:
                     logger.error('%r generated an exception: %s. Please try again later.' % (data, exc))
                     raise exc
